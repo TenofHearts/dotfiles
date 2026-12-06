@@ -6,8 +6,10 @@ import os
 from pathlib import Path
 import shutil
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+CODEX_PROFILE = "config/ai/codex/dotfiles.config.toml"
 DESKTOP_APPS = {"freerdp", "ghostty", "hyprland", "hypr-rdp", "kitty", "waybar", "noctalia", "rime", "shotori"}
 FILES = {
     ".bashrc": "config/bash/.bashrc",
@@ -17,7 +19,7 @@ FILES = {
     ".config/opencode/dotfiles.config.json": "config/ai/opencode/dotfiles.config.json",
     ".config/opencode/personal-instructions.md": "config/ai/opencode/personal-instructions.md",
     ".config/opencode/cli.json": "config/ai/opencode/cli.json",
-    ".codex/dotfiles.config.toml": "config/ai/codex/dotfiles.config.toml",
+    ".codex/dotfiles.config.toml": CODEX_PROFILE,
     ".config/nvim": "config/nvim",
     ".config/ghostty/config.ghostty": "config/tty/ghostty/config.ghostty",
     ".config/ghostty/cursor_tail.glsl": "config/tty/ghostty/cursor_tail.glsl",
@@ -106,6 +108,12 @@ def install(home, dry_run, only=None, force=False):
     tty_root = ROOT / "config/tty"
     pending = []
     for dest, source in destinations(home, only):
+        if source == ROOT / CODEX_PROFILE:
+            if linked(dest, source) or not exists(dest):
+                pending.append((dest, source))
+            elif dest.is_symlink() or not dest.is_file():
+                print(f"Skip conflicting Codex profile: {dest} (expected a regular file)")
+            continue
         if linked(dest, source):
             continue
         legacy_link = (tty_root in source.parents
@@ -124,11 +132,27 @@ def install(home, dry_run, only=None, force=False):
         print("No configuration links to install.")
         return
     for dest, source in pending:
-        print(f"{'Replace and link' if exists(dest) else 'Link'} {dest} -> {source}")
+        if source == ROOT / CODEX_PROFILE:
+            print(f"{'Detach' if dest.is_symlink() else 'Create'} local Codex profile: {dest}")
+        else:
+            print(f"{'Replace and link' if exists(dest) else 'Link'} {dest} -> {source}")
     if dry_run:
         return
     for dest, source in pending:
         dest.parent.mkdir(parents=True, exist_ok=True)
+        if source == ROOT / CODEX_PROFILE:
+            with tempfile.TemporaryDirectory(dir=dest.parent) as staging:
+                profile = Path(staging) / dest.name
+                profile.write_bytes(source.read_bytes())
+                profile.chmod(0o600)
+                if linked(dest, source):
+                    profile.replace(dest)
+                else:
+                    try:
+                        os.link(profile, dest)
+                    except FileExistsError:
+                        print(f"Skip existing Codex profile: {dest}")
+            continue
         if dest.is_symlink():
             dest.unlink()
         elif dest.is_dir():
@@ -161,7 +185,8 @@ def restore(manifest, dry_run):
 def status(home, only=None):
     bad = False
     for dest, source in destinations(home, only):
-        ok = linked(dest, source)
+        ok = (dest.is_file() and not dest.is_symlink()
+              if source == ROOT / CODEX_PROFILE else linked(dest, source))
         print(f"{'OK' if ok else 'MISSING/CHANGED'} {dest}")
         bad |= not ok
     return int(bad)
