@@ -12,6 +12,8 @@ python3 scripts/links.py status
 
 To install one profile, use `./install.sh --only NAME`. Run `./install.sh --help` for the names. Desktop profiles are opt-in. Existing files are skipped; **`--force` deletes conflicts without a backup**.
 
+Use `cx` to launch Codex with the linked preferences from this repository. The launcher requires Python 3.11+ and loads those preferences as command-line overrides. Changes made with Codex's model picker are saved in your local `~/.codex/config.toml`.
+
 ## Packages
 
 `install.sh` only links files. To install packages as well, preview with `./bootstrap.sh --dry-run`, then run `./bootstrap.sh`. This requires Python 3.11+, or Python 3.8+ with `tomli`. For the optional CachyOS desktop packages, use `./scripts/software.py install --group desktop`. See [Node and Rust setup](runtimes/README.md) for toolchains.

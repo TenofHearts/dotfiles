@@ -67,12 +67,7 @@ class LinkTests(unittest.TestCase):
                     self.assertEqual(log.read_text().splitlines(),
                                      ["-C", str(links.ROOT), "submodule", "update", "--init",
                                       "--recursive", "--", submodule])
-                    dest = self.home / destination
-                    if app == "codex":
-                        self.assertTrue(dest.is_file())
-                        self.assertFalse(dest.is_symlink())
-                    else:
-                        self.assertTrue(dest.is_symlink())
+                    self.assertTrue((self.home / destination).is_symlink())
         self.assertFalse((self.home / ".bashrc").exists())
 
     def test_freerdp_only_links_shared_files_under_xdg(self):
@@ -137,32 +132,23 @@ class LinkTests(unittest.TestCase):
         auth.write_text("local credentials placeholder\n")
         links.install(self.home, False)
         profile = codex_home / "dotfiles.config.toml"
-        self.assertFalse(profile.is_symlink())
-        self.assertEqual(profile.read_bytes(), (links.ROOT / links.CODEX_PROFILE).read_bytes())
+        self.assertTrue(links.linked(profile, links.ROOT / links.CODEX_PROFILE))
+        self.assertTrue((codex_home / "cx.py").is_symlink())
         self.assertFalse(local.is_symlink())
         self.assertEqual(local.read_text(), '[projects."/machine/project"]\ntrust_level = "trusted"\n')
         self.assertEqual(auth.read_text(), "local credentials placeholder\n")
 
-    def test_codex_migrates_profile_link_and_preserves_local_edits(self):
+    def test_codex_install_preserves_existing_local_profile(self):
         profile = self.home / ".codex/dotfiles.config.toml"
         profile.parent.mkdir()
-        template = links.ROOT / links.CODEX_PROFILE
-        original = template.read_bytes()
-        profile.symlink_to(template)
-
-        links.install(self.home, True, only="codex")
-        self.assertTrue(profile.is_symlink())
-        links.install(self.home, False, only="codex")
-        self.assertFalse(profile.is_symlink())
-        self.assertEqual(profile.read_bytes(), original)
-        self.assertEqual(profile.stat().st_mode & 0o777, 0o600)
-
         local_settings = 'model = "local-model"\n'
         profile.write_text(local_settings)
-        links.install(self.home, False, only="codex", force=True)
+
+        links.install(self.home, False, only="codex")
+
+        self.assertFalse(profile.is_symlink())
         self.assertEqual(profile.read_text(), local_settings)
-        self.assertEqual(template.read_bytes(), original)
-        self.assertEqual(links.status(self.home, only="codex"), 0)
+        self.assertTrue(profile.with_name("cx.py").is_symlink())
 
     def test_restore_protects_replaced_files(self):
         links.install(self.home, False)

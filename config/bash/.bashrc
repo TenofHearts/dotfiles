@@ -135,7 +135,10 @@ alias l='ls -CF'
 alias cls='clear'
 
 # Shared Codex preferences; ~/.codex/config.toml stays machine-local.
-alias cx='codex --profile dotfiles'
+unalias cx 2>/dev/null || true
+cx() {
+    command python3 "$HOME/.codex/cx.py" "$@"
+}
 
 # Apply shared OpenCode settings to a private server for this invocation.
 alias oc='OPENCODE_CONFIG_CONTENT="$(cat ~/.config/opencode/dotfiles.config.json)" opencode --standalone'
